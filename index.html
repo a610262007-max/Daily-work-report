@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>高階工作日報系統 (週報/月報版)</title>
+    <title>團隊工作日報系統 (含人員選單)</title>
     <style>
         :root { --primary: #2563eb; --bg: #f3f4f6; --white: #ffffff; --text: #1f2937; --success: #10b981; --warning: #f59e0b; --gray: #9ca3af; }
         body { font-family: 'Microsoft JhengHei', sans-serif; background: var(--bg); margin: 0; padding: 20px; color: var(--text); }
@@ -43,7 +43,7 @@
 
         /* 表格樣式 */
         .table-container { overflow-x: auto; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; min-width: 700px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; min-width: 800px; }
         th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
         th { background: #f9fafb; font-weight: bold; color: #4b5563; white-space: nowrap; }
         
@@ -52,6 +52,9 @@
         .status-done { background: #dcfce7; color: #166534; }
         .status-todo { background: #fee2e2; color: #991b1b; }
         
+        /* 人員標籤 */
+        .reporter-badge { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-size: 13px; font-weight: bold; }
+
         .action-btn { padding: 4px 8px; font-size: 12px; margin-right: 5px; color: white; }
         .btn-edit { background: var(--warning); }
         .btn-del { background: #ef4444; }
@@ -69,10 +72,25 @@
         <h2 id="formTitle">✍️ 新增日報</h2>
         <form id="logForm">
             <input type="hidden" id="editId">
-            <div class="form-group">
-                <label>日期</label>
-                <input type="date" id="date" required>
+            
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div class="form-group">
+                    <label>日期</label>
+                    <input type="date" id="date" required>
+                </div>
+                <div class="form-group">
+                    <label>填寫人員</label>
+                    <select id="reporter">
+                        <option value="Eddy">Eddy</option>
+                        <option value="Shaders">Shaders</option>
+                        <option value="Yang">Yang</option>
+                        <option value="Nico">Nico</option>
+                        <option value="Yueh">Yueh</option>
+                        <option value="Lidia">Lidia</option>
+                    </select>
+                </div>
             </div>
+
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                 <div class="form-group">
                     <label>事項類型</label>
@@ -92,6 +110,7 @@
                     </select>
                 </div>
             </div>
+
             <div class="form-group">
                 <label>工作內容</label>
                 <textarea id="content" rows="4" placeholder="輸入詳細工作內容..." required></textarea>
@@ -148,6 +167,7 @@
                 <thead>
                     <tr>
                         <th style="width: 90px;">日期</th>
+                        <th style="width: 70px;">人員</th>
                         <th style="width: 80px;">狀態</th>
                         <th style="width: 90px;">類型</th>
                         <th>內容</th>
@@ -166,59 +186,56 @@
 <script>
     // 初始化設定
     document.getElementById('date').valueAsDate = new Date();
+    // 雖然增加了欄位，但我們繼續使用原本的存儲空間，舊資料讀取時人員會顯示空白或預設值
     let logs = JSON.parse(localStorage.getItem('workLogs_v3')) || [];
-    let currentFilter = 'thisWeek'; // 預設顯示本週
+    let currentFilter = 'thisWeek'; 
 
     // 啟動
     setFilter('thisWeek');
 
     // ----------------------
-    // 核心邏輯：日期範圍計算
+    // 嚴謹日期邏輯 (週一為始)
     // ----------------------
     function getFilterDates(filterType) {
         const now = new Date();
-        // 修正：JS 的 getDay() 週日是 0，我們要讓週一為 1，週日為 7
-        const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay(); 
+        now.setHours(0,0,0,0);
         
-        let startDate = new Date(now);
-        let endDate = new Date(now);
+        const day = now.getDay();
+        const diffToMonday = day === 0 ? 6 : day - 1; 
+
+        const thisMonday = new Date(now);
+        thisMonday.setDate(now.getDate() - diffToMonday);
+        thisMonday.setHours(0,0,0,0);
+
+        let startDate, endDate;
 
         if (filterType === 'thisWeek') {
-            // 本週一：今天 - (今天星期幾 - 1)
-            startDate.setDate(now.getDate() - (dayOfWeek - 1));
-            // 本週日：本週一 + 6
+            startDate = new Date(thisMonday);
+            endDate = new Date(thisMonday);
             endDate.setDate(startDate.getDate() + 6);
         } else if (filterType === 'lastWeek') {
-            // 上週一：今天 - (今天星期幾 - 1) - 7
-            startDate.setDate(now.getDate() - (dayOfWeek - 1) - 7);
-            // 上週日：上週一 + 6
+            startDate = new Date(thisMonday);
+            startDate.setDate(thisMonday.getDate() - 7);
+            
+            endDate = new Date(startDate);
             endDate.setDate(startDate.getDate() + 6);
         } else if (filterType === 'thisMonth') {
-            // 本月1號
-            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-            // 本月最後一天 (下個月0號)
-            endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+            const today = new Date();
+            startDate = new Date(today.getFullYear(), today.getMonth(), 1);
+            endDate = new Date(today.getFullYear(), today.getMonth() + 1, 0); 
         } else {
             return null; // 全部
         }
         
-        // 設定時間為當天起點與終點，確保比對準確
-        startDate.setHours(0,0,0,0);
-        endDate.setHours(23,59,59,999);
+        if (endDate) endDate.setHours(23, 59, 59, 999);
         return { start: startDate, end: endDate };
     }
 
-    // ----------------------
-    // 篩選切換功能
-    // ----------------------
     function setFilter(type) {
         currentFilter = type;
-        
-        // 更新按鈕樣式
         document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
         document.getElementById('btn-' + type).classList.add('active');
 
-        // 更新日期區間顯示文字
         const range = getFilterDates(type);
         const display = document.getElementById('dateRangeDisplay');
         if (range) {
@@ -227,37 +244,33 @@
         } else {
             display.innerText = "所有歷史紀錄";
         }
-
         renderLogs();
     }
 
     // ----------------------
-    // 渲染與資料處理
+    // 渲染資料 (新增人員欄位)
     // ----------------------
     function renderLogs() {
         const tbody = document.querySelector('#logTable tbody');
         tbody.innerHTML = '';
 
-        // 1. 取得篩選範圍
         const range = getFilterDates(currentFilter);
 
-        // 2. 過濾資料
         let filteredLogs = logs.filter(log => {
-            if (!range) return true; // 全部
+            if (!range) return true; 
             const logDate = new Date(log.date);
-            // 修正時區造成的誤差，只比對日期字串，或將 logDate 設為該日 00:00
-            logDate.setHours(0,0,0,0); 
-            return logDate >= range.start && logDate <= range.end; // 不包含 range.end 的時間部分，故上面 end 不需要特別調
+            const checkDate = new Date(logDate);
+            checkDate.setHours(0,0,0,0);
+            return checkDate.getTime() >= range.start.getTime() && 
+                   checkDate.getTime() <= range.end.getTime(); 
         });
 
-        // 3. 排序 (新 -> 舊)
         filteredLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
 
-        // 4. 統計變數
         let doneCount = 0, todoCount = 0;
 
         if (filteredLogs.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999; padding:20px;">此區間尚無資料</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#999; padding:20px;">此區間尚無資料</td></tr>';
         }
 
         filteredLogs.forEach(log => {
@@ -267,15 +280,18 @@
             const statusClass = log.status === '未完成' ? 'status-todo' : 'status-done';
             const statusIcon = log.status === '未完成' ? '⏳' : '✅';
             
-            // 獲取星期幾
             const dateObj = new Date(log.date);
             const weekDay = ['日', '一', '二', '三', '四', '五', '六'][dateObj.getDay()];
+            
+            // 處理舊資料沒有人員欄位的情況，預設顯示 "-"
+            const reporterName = log.reporter || '-';
 
             tr.innerHTML = `
                 <td>
                     <div style="font-weight:bold;">${log.date}</div>
                     <span class="date-badge">週${weekDay}</span>
                 </td>
+                <td><span class="reporter-badge">${reporterName}</span></td>
                 <td><span class="status-tag ${statusClass}">${statusIcon} ${log.status}</span></td>
                 <td>${log.category}</td>
                 <td class="text-wrap">${log.content.replace(/\n/g, '<br>')}</td>
@@ -289,14 +305,13 @@
             tbody.appendChild(tr);
         });
 
-        // 更新統計數字
         document.getElementById('totalCount').textContent = filteredLogs.length;
         document.getElementById('countDone').textContent = doneCount;
         document.getElementById('countTodo').textContent = todoCount;
     }
 
     // ----------------------
-    // 表單提交 (新增/修改)
+    // 表單提交 (含人員欄位)
     // ----------------------
     document.getElementById('logForm').addEventListener('submit', function(e) {
         e.preventDefault();
@@ -305,6 +320,7 @@
         const formData = {
             id: editId ? Number(editId) : Date.now(),
             date: document.getElementById('date').value,
+            reporter: document.getElementById('reporter').value, // 新增人員
             category: document.getElementById('category').value,
             status: document.getElementById('status').value,
             content: document.getElementById('content').value,
@@ -322,16 +338,20 @@
         }
 
         saveLogs();
-        // 為了讓使用者看到剛剛新增的資料，如果新增日期不在當前檢視範圍，建議切換到該日期或提醒，這裡暫時維持原檢視
-        // 這裡做一個優化：新增後如果日期是今天，切換回「本週」以利查看
+        
         if (!editId) {
              const today = new Date().toISOString().split('T')[0];
-             if(formData.date === today) setFilter('thisWeek');
-             else renderLogs();
+             if(formData.date === today) {
+                 setFilter('thisWeek');
+             } else {
+                 renderLogs();
+             }
 
-             // 重置表單
+             // 重置表單，保留部分狀態方便連續輸入
+             const lastReporter = formData.reporter; // 記住剛剛選的人
              this.reset();
              document.getElementById('date').value = today;
+             document.getElementById('reporter').value = lastReporter; // 自動選回剛剛的人
              document.getElementById('category').value = "專案開發";
              document.getElementById('status').value = "已完成";
         } else {
@@ -339,12 +359,12 @@
         }
     });
 
-    // 編輯與刪除
     function editLog(id) {
         const log = logs.find(item => item.id === id);
         if (!log) return;
         document.getElementById('editId').value = log.id;
         document.getElementById('date').value = log.date;
+        document.getElementById('reporter').value = log.reporter || 'Eddy'; // 如果舊資料沒人，預設 Eddy
         document.getElementById('category').value = log.category;
         document.getElementById('status').value = log.status;
         document.getElementById('content').value = log.content;
@@ -381,11 +401,8 @@
         localStorage.setItem('workLogs_v3', JSON.stringify(logs));
     }
 
-    // 匯出 Excel (支援篩選後的結果)
     function exportToExcel() {
         const range = getFilterDates(currentFilter);
-        // 匯出時也依照目前篩選的結果匯出，還是要匯出全部？通常匯出現在看到的比較直覺
-        // 這裡設定：匯出「目前畫面上顯示的」那些資料
         let filteredLogs = logs.filter(log => {
             if (!range) return true;
             const logDate = new Date(log.date);
@@ -404,7 +421,7 @@
                 <table border="1">
                     <thead>
                         <tr style="background-color: #D3D3D3; font-weight: bold;">
-                            <th>日期</th><th>星期</th><th>狀態</th><th>類型</th><th>內容</th><th>對象</th><th>備註</th>
+                            <th>日期</th><th>人員</th><th>星期</th><th>狀態</th><th>類型</th><th>內容</th><th>對象</th><th>備註</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -413,9 +430,11 @@
         filteredLogs.forEach(row => {
             const weekDay = ['日', '一', '二', '三', '四', '五', '六'][new Date(row.date).getDay()];
             const bg = row.status === '未完成' ? '#fff1f2' : '#ffffff';
+            const reporter = row.reporter || '-';
             excelContent += `
                 <tr style="background-color:${bg}">
                     <td style="mso-number-format:'\@';">${row.date}</td>
+                    <td>${reporter}</td>
                     <td>${weekDay}</td>
                     <td>${row.status}</td>
                     <td>${row.category}</td>
@@ -429,7 +448,7 @@
         const blob = new Blob([excelContent], { type: 'application/vnd.ms-excel' });
         const link = document.createElement("a");
         link.href = URL.createObjectURL(blob);
-        link.download = `工作日報_${currentFilter}_${new Date().toISOString().slice(0,10)}.xls`;
+        link.download = `團隊工作日報_${currentFilter}_${new Date().toISOString().slice(0,10)}.xls`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
