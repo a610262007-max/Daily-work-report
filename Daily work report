@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>高階工作日報系統 (週報/月報版)</title>
+    <style>
+        :root { --primary: #2563eb; --bg: #f3f4f6; --white: #ffffff; --text: #1f2937; --success: #10b981; --warning: #f59e0b; --gray: #9ca3af; }
+        body { font-family: 'Microsoft JhengHei', sans-serif; background: var(--bg); margin: 0; padding: 20px; color: var(--text); }
+        .container { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 1fr 2.5fr; gap: 20px; }
+        
+        /* 卡片與標題 */
+        .card { background: var(--white); padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        h2 { margin-top: 0; color: var(--primary); border-bottom: 2px solid #e5e7eb; padding-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+        
+        /* 表單樣式 */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select, textarea { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 5px; box-sizing: border-box; font-size: 15px; }
+        textarea { resize: vertical; min-height: 80px; }
+        
+        /* 按鈕樣式 */
+        .btn-group { display: flex; gap: 10px; }
+        button { border: none; padding: 8px 16px; border-radius: 5px; cursor: pointer; font-size: 14px; transition: 0.2s; }
+        button:hover { opacity: 0.9; }
+        
+        #submitBtn { background: var(--primary); color: white; width: 100%; font-weight: bold; padding: 12px; font-size: 16px; }
+        #cancelBtn { background: #6b7280; color: white; width: 100%; display: none; } 
+        button.export { background: var(--success); color: white; font-weight: bold; }
+
+        /* 篩選 Tabs */
+        .filter-container { display: flex; gap: 10px; margin-bottom: 15px; background: #f9fafb; padding: 5px; border-radius: 8px; }
+        .filter-btn { flex: 1; background: transparent; color: #666; font-weight: bold; padding: 10px; border-radius: 6px; }
+        .filter-btn.active { background: var(--primary); color: white; shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        /* 統計區塊 */
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .stat-box { background: #eff6ff; padding: 15px; border-radius: 8px; text-align: center; border: 1px solid #dbeafe; }
+        .stat-box.red { background: #fef2f2; border-color: #fee2e2; }
+        .stat-box.green { background: #f0fdf4; border-color: #dcfce7; }
+        .stat-num { font-size: 24px; font-weight: bold; margin-top: 5px; }
+        .stat-label { font-size: 13px; color: #666; }
+
+        /* 表格樣式 */
+        .table-container { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; min-width: 700px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+        th { background: #f9fafb; font-weight: bold; color: #4b5563; white-space: nowrap; }
+        
+        /* 狀態標籤 */
+        .status-tag { padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; display: inline-block; }
+        .status-done { background: #dcfce7; color: #166534; }
+        .status-todo { background: #fee2e2; color: #991b1b; }
+        
+        .action-btn { padding: 4px 8px; font-size: 12px; margin-right: 5px; color: white; }
+        .btn-edit { background: var(--warning); }
+        .btn-del { background: #ef4444; }
+
+        .text-wrap { white-space: pre-wrap; word-break: break-all; max-width: 250px; }
+        .date-badge { font-size: 12px; color: #666; background: #eee; padding: 2px 6px; border-radius: 4px; }
+
+        @media (max-width: 900px) { .container { grid-template-columns: 1fr; } .stats-grid { grid-template-columns: 1fr 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <h2 id="formTitle">✍️ 新增日報</h2>
+        <form id="logForm">
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label>日期</label>
+                <input type="date" id="date" required>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <div class="form-group">
+                    <label>事項類型</label>
+                    <select id="category">
+                        <option value="專案開發">專案開發</option>
+                        <option value="會議討論">會議討論</option>
+                        <option value="客戶拜訪">客戶拜訪</option>
+                        <option value="行政庶務">行政庶務</option>
+                        <option value="其他">其他</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>狀態</label>
+                    <select id="status">
+                        <option value="已完成">✅ 已完成</option>
+                        <option value="未完成">⏳ 未完成</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>工作內容</label>
+                <textarea id="content" rows="4" placeholder="輸入詳細工作內容..." required></textarea>
+            </div>
+            <div class="form-group">
+                <label>對象</label>
+                <input type="text" id="target" placeholder="客戶/部門/人名">
+            </div>
+            <div class="form-group">
+                <label>備註 (選填)</label>
+                <textarea id="note" rows="2" placeholder="備註事項 (可換行)"></textarea>
+            </div>
+            <div class="btn-group">
+                <button type="submit" id="submitBtn">💾 儲存</button>
+                <button type="button" id="cancelBtn" onclick="cancelEdit()">❌ 取消</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>
+            <span>📊 紀錄與統計</span>
+            <button class="export" onclick="exportToExcel()">📥 匯出 Excel</button>
+        </h2>
+
+        <div class="filter-container">
+            <button class="filter-btn active" onclick="setFilter('thisWeek')" id="btn-thisWeek">本週</button>
+            <button class="filter-btn" onclick="setFilter('lastWeek')" id="btn-lastWeek">上週</button>
+            <button class="filter-btn" onclick="setFilter('thisMonth')" id="btn-thisMonth">本月</button>
+            <button class="filter-btn" onclick="setFilter('all')" id="btn-all">全部紀錄</button>
+        </div>
+        
+        <div style="text-align: center; margin-bottom: 10px; font-size: 14px; color: #666;">
+            📅 目前顯示區間：<span id="dateRangeDisplay" style="font-weight: bold; color: var(--primary);">計算中...</span>
+        </div>
+
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">總項目</div>
+                <div class="stat-num" id="totalCount" style="color: var(--primary);">0</div>
+            </div>
+            <div class="stat-box green">
+                <div class="stat-label">已完成</div>
+                <div class="stat-num" id="countDone" style="color: #166534;">0</div>
+            </div>
+            <div class="stat-box red">
+                <div class="stat-label">未完成</div>
+                <div class="stat-num" id="countTodo" style="color: #991b1b;">0</div>
+            </div>
+        </div>
+
+        <div class="table-container">
+            <table id="logTable">
+                <thead>
+                    <tr>
+                        <th style="width: 90px;">日期</th>
+                        <th style="width: 80px;">狀態</th>
+                        <th style="width: 90px;">類型</th>
+                        <th>內容</th>
+                        <th>對象</th>
+                        <th>備註</th>
+                        <th style="width: 90px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 初始化設定
+    document.getElementById('date').valueAsDate = new Date();
+    let logs = JSON.parse(localStorage.getItem('workLogs_v3')) || [];
+    let currentFilter = 'thisWeek'; // 預設顯示本週
+
+    // 啟動
+    setFilter('thisWeek');
+
+    // ----------------------
+    // 核心邏輯：日期範圍計算
+    // ----------------------
+    function getFilterDates(filterType) {
+        const now = new Date();
+        // 修正：JS 的 getDay() 週日是 0，我們要讓週一為 1，週日為 7
+        const dayOfWeek = now.getDay() === 0 ? 7 : now.getDay(); 
+        
+        let startDate = new Date(now);
+        let endDate = new Date(now);
+
+        if (filterType === 'thisWeek') {
+            // 本週一：今天 - (今天星期幾 - 1)
+            startDate.setDate(now.getDate() - (dayOfWeek - 1));
+            // 本週日：本週一 + 6
+            endDate.setDate(startDate.getDate() + 6);
+        } else if (filterType === 'lastWeek') {
+            // 上週一：今天 - (今天星期幾 - 1) - 7
+            startDate.setDate(now.getDate() - (dayOfWeek - 1) - 7);
+            // 上週日：上週一 + 6
+            endDate.setDate(startDate.getDate() + 6);
+        } else if (filterType === 'thisMonth') {
+            // 本月1號
+            startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+            // 本月最後一天 (下個月0號)
+            endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+        } else {
+            return null; // 全部
+        }
+        
+        // 設定時間為當天起點與終點，確保比對準確
+        startDate.setHours(0,0,0,0);
+        endDate.setHours(23,59,59,999);
+        return { start: startDate, end: endDate };
+    }
+
+    // ----------------------
+    // 篩選切換功能
+    // ----------------------
+    function setFilter(type) {
+        currentFilter = type;
+        
+        // 更新按鈕樣式
+        document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById('btn-' + type).classList.add('active');
+
+        // 更新日期區間顯示文字
+        const range = getFilterDates(type);
+        const display = document.getElementById('dateRangeDisplay');
+        if (range) {
+            const fmt = d => `${d.getMonth()+1}/${d.getDate()}`;
+            display.innerText = `${fmt(range.start)} ~ ${fmt(range.end)}`;
+        } else {
+            display.innerText = "所有歷史紀錄";
+        }
+
+        renderLogs();
+    }
+
+    // ----------------------
+    // 渲染與資料處理
+    // ----------------------
+    function renderLogs() {
+        const tbody = document.querySelector('#logTable tbody');
+        tbody.innerHTML = '';
+
+        // 1. 取得篩選範圍
+        const range = getFilterDates(currentFilter);
+
+        // 2. 過濾資料
+        let filteredLogs = logs.filter(log => {
+            if (!range) return true; // 全部
+            const logDate = new Date(log.date);
+            // 修正時區造成的誤差，只比對日期字串，或將 logDate 設為該日 00:00
+            logDate.setHours(0,0,0,0); 
+            return logDate >= range.start && logDate <= range.end; // 不包含 range.end 的時間部分，故上面 end 不需要特別調
+        });
+
+        // 3. 排序 (新 -> 舊)
+        filteredLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        // 4. 統計變數
+        let doneCount = 0, todoCount = 0;
+
+        if (filteredLogs.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#999; padding:20px;">此區間尚無資料</td></tr>';
+        }
+
+        filteredLogs.forEach(log => {
+            if (log.status === '未完成') todoCount++; else doneCount++;
+
+            const tr = document.createElement('tr');
+            const statusClass = log.status === '未完成' ? 'status-todo' : 'status-done';
+            const statusIcon = log.status === '未完成' ? '⏳' : '✅';
+            
+            // 獲取星期幾
+            const dateObj = new Date(log.date);
+            const weekDay = ['日', '一', '二', '三', '四', '五', '六'][dateObj.getDay()];
+
+            tr.innerHTML = `
+                <td>
+                    <div style="font-weight:bold;">${log.date}</div>
+                    <span class="date-badge">週${weekDay}</span>
+                </td>
+                <td><span class="status-tag ${statusClass}">${statusIcon} ${log.status}</span></td>
+                <td>${log.category}</td>
+                <td class="text-wrap">${log.content.replace(/\n/g, '<br>')}</td>
+                <td>${log.target}</td>
+                <td class="text-wrap" style="color:#666;">${log.note ? log.note.replace(/\n/g, '<br>') : ''}</td>
+                <td>
+                    <button class="action-btn btn-edit" onclick="editLog(${log.id})">改</button>
+                    <button class="action-btn btn-del" onclick="deleteLog(${log.id})">刪</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        // 更新統計數字
+        document.getElementById('totalCount').textContent = filteredLogs.length;
+        document.getElementById('countDone').textContent = doneCount;
+        document.getElementById('countTodo').textContent = todoCount;
+    }
+
+    // ----------------------
+    // 表單提交 (新增/修改)
+    // ----------------------
+    document.getElementById('logForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        
+        const editId = document.getElementById('editId').value;
+        const formData = {
+            id: editId ? Number(editId) : Date.now(),
+            date: document.getElementById('date').value,
+            category: document.getElementById('category').value,
+            status: document.getElementById('status').value,
+            content: document.getElementById('content').value,
+            target: document.getElementById('target').value,
+            note: document.getElementById('note').value
+        };
+
+        if (editId) {
+            const index = logs.findIndex(log => log.id == editId);
+            if (index !== -1) logs[index] = formData;
+            alert('✅ 修改成功！');
+            cancelEdit();
+        } else {
+            logs.push(formData);
+        }
+
+        saveLogs();
+        // 為了讓使用者看到剛剛新增的資料，如果新增日期不在當前檢視範圍，建議切換到該日期或提醒，這裡暫時維持原檢視
+        // 這裡做一個優化：新增後如果日期是今天，切換回「本週」以利查看
+        if (!editId) {
+             const today = new Date().toISOString().split('T')[0];
+             if(formData.date === today) setFilter('thisWeek');
+             else renderLogs();
+
+             // 重置表單
+             this.reset();
+             document.getElementById('date').value = today;
+             document.getElementById('category').value = "專案開發";
+             document.getElementById('status').value = "已完成";
+        } else {
+            renderLogs();
+        }
+    });
+
+    // 編輯與刪除
+    function editLog(id) {
+        const log = logs.find(item => item.id === id);
+        if (!log) return;
+        document.getElementById('editId').value = log.id;
+        document.getElementById('date').value = log.date;
+        document.getElementById('category').value = log.category;
+        document.getElementById('status').value = log.status;
+        document.getElementById('content').value = log.content;
+        document.getElementById('target').value = log.target;
+        document.getElementById('note').value = log.note;
+
+        document.getElementById('submitBtn').innerText = "🔄 更新資料";
+        document.getElementById('submitBtn').style.background = "#f59e0b";
+        document.getElementById('cancelBtn').style.display = "block";
+        document.getElementById('formTitle').innerText = "✏️ 編輯模式";
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function cancelEdit() {
+        document.getElementById('editId').value = "";
+        document.getElementById('submitBtn').innerText = "💾 儲存";
+        document.getElementById('submitBtn').style.background = "";
+        document.getElementById('cancelBtn').style.display = "none";
+        document.getElementById('formTitle').innerText = "✍️ 新增日報";
+        document.getElementById('logForm').reset();
+        document.getElementById('date').valueAsDate = new Date();
+    }
+
+    function deleteLog(id) {
+        if(confirm('確定刪除？')) {
+            logs = logs.filter(log => log.id !== id);
+            if(document.getElementById('editId').value == id) cancelEdit();
+            saveLogs();
+            renderLogs();
+        }
+    }
+
+    function saveLogs() {
+        localStorage.setItem('workLogs_v3', JSON.stringify(logs));
+    }
+
+    // 匯出 Excel (支援篩選後的結果)
+    function exportToExcel() {
+        const range = getFilterDates(currentFilter);
+        // 匯出時也依照目前篩選的結果匯出，還是要匯出全部？通常匯出現在看到的比較直覺
+        // 這裡設定：匯出「目前畫面上顯示的」那些資料
+        let filteredLogs = logs.filter(log => {
+            if (!range) return true;
+            const logDate = new Date(log.date);
+            logDate.setHours(0,0,0,0);
+            return logDate >= range.start && logDate <= range.end;
+        });
+        
+        filteredLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        if(filteredLogs.length === 0) { alert('目前列表沒有資料可以匯出'); return; }
+
+        let excelContent = `
+            <html xmlns:x="urn:schemas-microsoft-com:office:excel">
+            <head><meta http-equiv="content-type" content="application/vnd.ms-excel; charset=UTF-8"></head>
+            <body>
+                <table border="1">
+                    <thead>
+                        <tr style="background-color: #D3D3D3; font-weight: bold;">
+                            <th>日期</th><th>星期</th><th>狀態</th><th>類型</th><th>內容</th><th>對象</th><th>備註</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        filteredLogs.forEach(row => {
+            const weekDay = ['日', '一', '二', '三', '四', '五', '六'][new Date(row.date).getDay()];
+            const bg = row.status === '未完成' ? '#fff1f2' : '#ffffff';
+            excelContent += `
+                <tr style="background-color:${bg}">
+                    <td style="mso-number-format:'\@';">${row.date}</td>
+                    <td>${weekDay}</td>
+                    <td>${row.status}</td>
+                    <td>${row.category}</td>
+                    <td>${row.content.replace(/\n/g, '<br>')}</td>
+                    <td>${row.target}</td>
+                    <td>${row.note ? row.note.replace(/\n/g, '<br>') : ''}</td>
+                </tr>`;
+        });
+        excelContent += `</tbody></table></body></html>`;
+
+        const blob = new Blob([excelContent], { type: 'application/vnd.ms-excel' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `工作日報_${currentFilter}_${new Date().toISOString().slice(0,10)}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+</script>
+
+</body>
+</html>
