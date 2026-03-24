@@ -220,7 +220,6 @@
         document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
         
         document.getElementById(tabName + '-tab').classList.add('active');
-        // 根據點擊的按鈕增加 active 樣式 (簡單遍歷)
         const btns = document.querySelectorAll('.nav-btn');
         if(tabName === 'daily') btns[0].classList.add('active');
         else btns[1].classList.add('active');
@@ -240,7 +239,7 @@
         return { start, end };
     }
 
-    // --- 日報功能區 (維持原邏輯) ---
+    // --- 日報功能區 ---
     function getFilterDates(filterType) {
         const now = new Date();
         if (filterType === 'thisWeek') return getWeekRange(now);
@@ -299,7 +298,7 @@
         });
     }
 
-    // --- 資料儲存與刪改 (維持原邏輯) ---
+    // --- 資料儲存與刪改 ---
     document.getElementById('logForm').addEventListener('submit', function(e) {
         e.preventDefault();
         const editId = document.getElementById('editId').value;
@@ -346,9 +345,7 @@
         document.getElementById('submitBtn').innerText = "🔄 更新";
         document.getElementById('cancelBtn').style.display = "inline-block";
         window.scrollTo({top:0, behavior:'smooth'});
-    </script>
-    <script>
-    // --- 接續上面的 Script (避免太長被截斷，實作週報邏輯) ---
+    } // 修復了這裡遺失的右括號！
 
     function cancelEdit() {
         document.getElementById('editId').value = "";
@@ -375,7 +372,6 @@
         
         const range = getWeekRange(baseDate);
         
-        // 1. 撈出符合日期與人員的資料
         let weeklyLogs = logs.filter(log => {
             const logDate = new Date(log.date);
             logDate.setHours(0,0,0,0);
@@ -389,32 +385,27 @@
             return;
         }
 
-        // 2. 依照「類別」分組 (Group by Category)
         const categories = {};
         weeklyLogs.forEach(log => {
             if (!categories[log.category]) categories[log.category] = [];
             categories[log.category].push(log);
         });
 
-        // 3. 組合文字模板
         let reportText = `【週報彙整】\n`;
         reportText += `期間：${range.start.getMonth()+1}/${range.start.getDate()} ~ ${range.end.getMonth()+1}/${range.end.getDate()}\n`;
         reportText += `人員：${targetReporter === 'All' ? '全體團隊' : targetReporter}\n`;
         reportText += `----------------------------------------\n\n`;
 
-        // 4. 產生內容區塊
         for (const [cat, items] of Object.entries(categories)) {
             reportText += `📌 ${cat}：\n`;
             items.forEach(item => {
                 const statusMark = item.status === '已完成' ? '' : '(進行中)';
-                // 這裡將流水帳內容簡單化，保留對象與內容
                 const targetStr = item.target ? `[${item.target}] ` : '';
                 reportText += `   • ${statusMark} ${targetStr}${item.content}\n`;
             });
             reportText += `\n`;
         }
 
-        // 5. 增加下週預排 (如果有未完成的)
         const todos = weeklyLogs.filter(l => l.status === '未完成');
         if (todos.length > 0) {
             reportText += `🛑 待追蹤/下週預計：\n`;
@@ -435,9 +426,58 @@
         });
     }
 
+    // --- 完整補回 Excel 匯出功能 ---
     function exportToExcel() {
-        // (維持原本匯出功能，此處省略以節省篇幅，保留原本代碼即可)
-        alert('功能維持不變，請參考上一版代碼');
+        const range = getFilterDates(currentFilter);
+        let filteredLogs = logs.filter(log => {
+            if (!range) return true;
+            const logDate = new Date(log.date);
+            logDate.setHours(0,0,0,0);
+            return logDate >= range.start && logDate <= range.end;
+        });
+        
+        filteredLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+        if(filteredLogs.length === 0) { alert('目前列表沒有資料可以匯出'); return; }
+
+        let excelContent = `
+            <html xmlns:x="urn:schemas-microsoft-com:office:excel">
+            <head><meta http-equiv="content-type" content="application/vnd.ms-excel; charset=UTF-8"></head>
+            <body>
+                <table border="1">
+                    <thead>
+                        <tr style="background-color: #D3D3D3; font-weight: bold;">
+                            <th>日期</th><th>人員</th><th>星期</th><th>狀態</th><th>類型</th><th>內容</th><th>對象</th><th>備註</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        filteredLogs.forEach(row => {
+            const weekDay = ['日', '一', '二', '三', '四', '五', '六'][new Date(row.date).getDay()];
+            const bg = row.status === '未完成' ? '#fff1f2' : '#ffffff';
+            const reporter = row.reporter || '-';
+            excelContent += `
+                <tr style="background-color:${bg}">
+                    <td style="mso-number-format:'\\@';">${row.date}</td>
+                    <td>${reporter}</td>
+                    <td>${weekDay}</td>
+                    <td>${row.status}</td>
+                    <td>${row.category}</td>
+                    <td>${row.content.replace(/\n/g, '<br>')}</td>
+                    <td>${row.target}</td>
+                    <td>${row.note ? row.note.replace(/\n/g, '<br>') : ''}</td>
+                </tr>`;
+        });
+        excelContent += `</tbody></table></body></html>`;
+
+        const blob = new Blob([excelContent], { type: 'application/vnd.ms-excel' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = `團隊工作日報_${currentFilter}_${new Date().toISOString().slice(0,10)}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
     }
 </script>
 
